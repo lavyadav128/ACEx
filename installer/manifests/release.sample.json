@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "publishedAt": "2026-12-23T00:00:00Z",
+  "variants": {
+    "companion": {
+      "displayName": "PrepPulse Study Companion",
+      "folderName": "PrepPulseCompanion",
+      "exeName": "PrepPulse.exe",
+      "downloadUrl": "https://downloads.example.com/preppulse-companion-1.0.0.exe",
+      "sha256": "REPLACE_WITH_REAL_64_HEX_SHA256_CHECKSUM"
+    },
+    "interview": {
+      "displayName": "PrepPulse Interview Coach",
+      "folderName": "PrepPulseInterview",
+      "exeName": "PrepPulse-Interview.exe",
+      "downloadUrl": "https://downloads.example.com/preppulse-interview-1.0.0.exe",
+      "sha256": "REPLACE_WITH_REAL_64_HEX_SHA256_CHECKSUM"
+    }
+  }
+}

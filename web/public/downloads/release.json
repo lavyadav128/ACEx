@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "publishedAt": "2026-12-28T15:27:00.509735Z",
+  "variants": {
+    "companion": {
+      "sha256": "7bf2fbfe2c4dbdf91c6d59dc8ecf4531f27b9d7ab330fa72f7527ee333625a21",
+      "displayName": "PrepPulse Study Companion",
+      "folderName": "PrepPulseCompanion",
+      "downloadUrl": "http://localhost:3000/downloads/preppulse-desktop.zip",
+      "exeName": "main.py"
+    },
+    "lite": {
+      "sha256": "7bf2fbfe2c4dbdf91c6d59dc8ecf4531f27b9d7ab330fa72f7527ee333625a21",
+      "displayName": "PrepPulse Lite",
+      "folderName": "PrepPulseLite",
+      "downloadUrl": "http://localhost:3000/downloads/preppulse-desktop.zip",
+      "exeName": "main.py"
+    },
+    "interview": {
+      "sha256": "7bf2fbfe2c4dbdf91c6d59dc8ecf4531f27b9d7ab330fa72f7527ee333625a21",
+      "displayName": "PrepPulse Interview Coach",
+      "folderName": "PrepPulseInterview",
+      "downloadUrl": "http://localhost:3000/downloads/preppulse-desktop.zip",
+      "exeName": "main.py"
+    }
+  }
+}
