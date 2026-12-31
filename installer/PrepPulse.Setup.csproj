@@ -5,10 +5,16 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>PrepPulse-Setup</AssemblyName>
+    <DefaultVariant Condition="'$(DefaultVariant)' == ''">companion</DefaultVariant>
+    <AssemblyName Condition="'$(DefaultVariant)' == 'interview'">PrepPulseInterview-Setup</AssemblyName>
+    <AssemblyName Condition="'$(DefaultVariant)' != 'interview'">PrepPulse-Setup</AssemblyName>
     <Version>1.0.0</Version>
     <Company>PrepPulse</Company>
-    <Product>PrepPulse</Product>
-    <Description>Verified Windows Setup Wizard for PrepPulse (No Defender Tampering)</Description>
+    <Product Condition="'$(DefaultVariant)' == 'interview'">PrepPulse Interview Coach</Product>
+    <Product Condition="'$(DefaultVariant)' != 'interview'">PrepPulse Study Companion</Product>
+    <Description>Verified Direct Windows Installer for PrepPulse (No Defender Tampering)</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="DefaultVariant" Value="$(DefaultVariant)" />
+  </ItemGroup>
 </Project>

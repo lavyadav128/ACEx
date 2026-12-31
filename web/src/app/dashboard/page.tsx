@@ -32,6 +32,9 @@ export default function DashboardPage() {
   const planCode = dash?.user?.planCode || "free";
   const isPaid = planCode !== "free" && planCode !== "trial";
   const label = tab === "companion" ? "Study Companion" : "Interview Coach";
+  const setupZip = tab === "companion" ? "PrepPulse-Setup.zip" : "PrepPulseInterview-Setup.zip";
+  const setupExe = tab === "companion" ? "PrepPulse-Setup.exe" : "PrepPulseInterview-Setup.exe";
+  const entryScript = tab === "companion" ? "main.py" : "interview_app.py";
 
   return (
     <DashboardShell>
@@ -119,14 +122,14 @@ export default function DashboardPage() {
         <div className="space-y-5 px-6 py-6 sm:px-14">
           <ol className="list-decimal space-y-2.5 pl-4 text-sm text-slate-700 dark:text-slate-300">
             <li>Keep <strong>Windows Defender, Tamper Protection, and Smart App Control ON</strong>.</li>
-            <li>Download <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-white/10">PrepPulse-Setup.zip</code> and extract it.</li>
-            <li>Run <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-white/10">PrepPulse-Setup.exe</code> and pick <strong>{label}</strong>.</li>
-            <li>Log in with your exact registered email/username and password — your plan &amp; trial timer sync directly from MongoDB.</li>
+            <li>Download <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-white/10">{setupZip}</code> and extract it.</li>
+            <li>Run <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-white/10">{setupExe}</code> — it verifies, installs, and opens <strong>{label}</strong> directly.</li>
+            <li>Log in with your registered email/username and password — your plan &amp; trial timer sync directly from MongoDB.</li>
           </ol>
 
           <div className="flex flex-wrap gap-3">
-            <a href="/downloads/PrepPulse-Setup.zip" download="PrepPulse-Setup.zip" className="btn-primary px-6">
-              <Download className="h-4 w-4" /> Download for Windows
+            <a href={`/downloads/${setupZip}`} download={setupZip} className="btn-primary px-6">
+              <Download className="h-4 w-4" /> Download {label}
             </a>
             <Link href="/popup-preview" className="btn-secondary px-6">
               Preview Popup UI
@@ -145,7 +148,7 @@ export default function DashboardPage() {
               {openCmd && (
                 <pre className="mb-3 overflow-x-auto rounded-xl bg-slate-950 p-3.5 text-xs text-slate-200">
 {`cd C:\\Users\\yadav\\OneDrive\\Desktop\\preppulse\\desktop
-python main.py`}
+python ${entryScript}`}
                 </pre>
               )}
             </div>

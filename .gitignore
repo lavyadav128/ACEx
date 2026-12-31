@@ -8,7 +8,7 @@ __pycache__/
 *.pyc
 bin/
 obj/
-installer/publish_out*/
+installer/publish_*/
 *.tsbuildinfo
 *.pfx
 *.p12

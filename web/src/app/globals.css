@@ -52,3 +52,27 @@ html.dark .btn-secondary {
 html.dark .input {
   @apply border-white/15 bg-[#090b10] text-slate-100 placeholder-slate-500;
 }
+
+
+/* Keep settings scrollable by wheel/touch while hiding the visual scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+button, [role="button"] {
+  cursor: pointer;
+}
+
+input, textarea, [contenteditable="true"] {
+  cursor: text;
+}
+
+/* Keep the operating system arrow visible across the resizable popup. */
+.popup-original-cursor,
+.popup-original-cursor * {
+  cursor: default !important;
+}

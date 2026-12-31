@@ -8,19 +8,11 @@ namespace PrepPulse.Setup;
 
 internal static class Uninstaller
 {
-    public static string GetFolderName(string variant) => variant switch
-    {
-        "interview" => "PrepPulseInterview",
-        "lite" => "PrepPulseLite",
-        _ => "PrepPulseCompanion",
-    };
+    public static string GetFolderName(string variant) =>
+        variant == "interview" ? "PrepPulseInterview" : "PrepPulseCompanion";
 
-    public static string GetDisplayName(string variant) => variant switch
-    {
-        "interview" => "PrepPulse Interview Coach",
-        "lite" => "PrepPulse Lite",
-        _ => "PrepPulse Study Companion",
-    };
+    public static string GetDisplayName(string variant) =>
+        variant == "interview" ? "PrepPulse Interview Coach" : "PrepPulse Study Companion";
 
     public static void CreateDesktopShortcut(string shortcutName, string targetPath, string arguments, string workingDir, string description)
     {

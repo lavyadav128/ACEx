@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -13,21 +12,18 @@ using System.Windows.Forms;
 namespace PrepPulse.Setup;
 
 /// <summary>
-/// DPI-safe dark-slate & orange Windows Setup Wizard popup for PrepPulse.
-/// - Zero layout clipping across 100%-200% Windows display scaling (TableLayoutPanel + Dock).
+/// Direct single-edition Windows Setup Wizard for PrepPulse.
+/// - Zero edition picker: PrepPulse-Setup.exe directly installs & launches Study Companion (main.py);
+///   PrepPulseInterview-Setup.exe directly installs & launches Interview Coach (interview_app.py).
 /// - Standard user install (asInvoker — zero elevation or Defender tampering).
-/// - Requires HTTPS for remote URLs; allows http://localhost / 127.0.0.1 for local dev.
-/// - Enforces mandatory 64-hex SHA-256 verification before installing.
-/// - Supports both compiled .exe payloads and zipped desktop bundles (.zip -> main.py).
+/// - Enforces HTTPS (or http://localhost for local dev) + 64-hex SHA-256 verification.
 /// </summary>
 public sealed class SetupForm : Form
 {
     private static readonly Color BgOuter = Color.FromArgb(6, 10, 18);
     private static readonly Color BgBar = Color.FromArgb(10, 15, 25);
     private static readonly Color BgCard = Color.FromArgb(14, 21, 34);
-    private static readonly Color BgCardSel = Color.FromArgb(22, 32, 48);
-    private static readonly Color Accent = Color.FromArgb(242, 97, 25);
-    private static readonly Color AccentHover = Color.FromArgb(255, 120, 52);
+    private static readonly Color Accent = Color.FromArgb(255, 81, 0);
     private static readonly Color BorderDim = Color.FromArgb(40, 52, 72);
     private static readonly Color TextHi = Color.FromArgb(244, 247, 252);
     private static readonly Color TextMid = Color.FromArgb(148, 163, 184);
@@ -38,15 +34,11 @@ public sealed class SetupForm : Form
         Environment.GetEnvironmentVariable("PREPPULSE_MANIFEST_URL")
         ?? "http://localhost:3000/downloads/release.json";
 
-    private string _selectedVariant = "companion";
+    private readonly string _variant;
+    private readonly string _displayName;
     private int _currentStep;
     private readonly string[] _steps = ["Setup", "Verify", "Download", "Install", "Launch"];
 
-    private readonly Panel _selectorView = new() { Dock = DockStyle.Fill, BackColor = BgOuter, Padding = new Padding(32, 18, 32, 20) };
-    private readonly Panel _progressView = new() { Dock = DockStyle.Fill, Visible = false, BackColor = BgOuter, Padding = new Padding(32, 18, 32, 20) };
-    private readonly Panel _cardCompanion = new() { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 8, 0) };
-    private readonly Panel _cardLite = new() { Dock = DockStyle.Fill, Margin = new Padding(6, 0, 6, 0) };
-    private readonly Panel _cardInterview = new() { Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0) };
     private readonly Panel _stepper = new() { Dock = DockStyle.Fill, BackColor = BgOuter };
     private readonly Panel _progTrack = new() { Dock = DockStyle.Fill, BackColor = BorderDim };
     private readonly Panel _progFill = new() { Dock = DockStyle.Left, Width = 0, BackColor = Accent };
@@ -56,12 +48,15 @@ public sealed class SetupForm : Form
     private readonly TextBox _logBox = new();
     private readonly Button _closeBtn = new();
 
-    public SetupForm()
+    public SetupForm(string variant)
     {
-        Text = "PrepPulse Setup";
+        _variant = variant == "interview" ? "interview" : "companion";
+        _displayName = Uninstaller.GetDisplayName(_variant);
+
+        Text = $"{_displayName} Setup";
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(980, 580);
-        MinimumSize = new Size(920, 540);
+        ClientSize = new Size(720, 420);
+        MinimumSize = new Size(680, 390);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
         BackColor = BgOuter;
@@ -70,18 +65,16 @@ public sealed class SetupForm : Form
         DoubleBuffered = true;
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = BgOuter };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var contentHost = new Panel { Dock = DockStyle.Fill, BackColor = BgOuter };
-        BuildSelectorView();
-        BuildProgressView();
-        contentHost.Controls.Add(_selectorView);
-        contentHost.Controls.Add(_progressView);
-
+        var progressView = BuildProgressView();
         root.Controls.Add(BuildTitleBar(), 0, 0);
-        root.Controls.Add(contentHost, 0, 1);
+        root.Controls.Add(progressView, 0, 1);
         Controls.Add(root);
+
+        // Immediately begin direct verify -> download -> install -> launch!
+        Shown += async (_, _) => await StartInstallAsync();
     }
 
     private Control BuildTitleBar()
@@ -89,7 +82,7 @@ public sealed class SetupForm : Form
         var bar = new Panel { Dock = DockStyle.Fill, BackColor = BgBar };
         var title = new Label
         {
-            Text = "   PrepPulse Setup  ·  Verified Installer",
+            Text = $"   {_displayName}  ·  Direct Verified Installer",
             ForeColor = TextMid,
             Font = new Font("Segoe UI Semibold", 9.5f),
             Dock = DockStyle.Fill,
@@ -98,7 +91,7 @@ public sealed class SetupForm : Form
         var xBtn = new Button
         {
             Text = "✕",
-            Width = 46,
+            Width = 44,
             Dock = DockStyle.Right,
             FlatStyle = FlatStyle.Flat,
             ForeColor = TextMid,
@@ -121,139 +114,23 @@ public sealed class SetupForm : Form
         return bar;
     }
 
-    private void BuildSelectorView()
+    private Control BuildProgressView()
     {
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 1, BackColor = BgOuter };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-
-        var heading = new Label
-        {
-            Text = "Choose your edition",
-            Font = new Font("Segoe UI Semibold", 20f, FontStyle.Bold),
-            ForeColor = TextHi,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.BottomLeft
-        };
-        var sub = new Label
-        {
-            Text = "Standard user install · SHA-256 verified · Respects Windows Security",
-            ForeColor = TextMid,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.TopLeft
-        };
-
-        var cards = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 3, Margin = new Padding(0, 14, 0, 18) };
-        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
-        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-
-        SetupCard(_cardCompanion, "companion", "C", "PrepPulse", "Full Study Companion",
-            ["Frameless floating study UI", "14 AI providers + Codex + Ollama", "DPAPI-encrypted local API keys", "Screenshot hints & custom hotkeys"]);
-        SetupCard(_cardLite, "lite", "L", "PrepPulse Lite", "Lightweight Quick Study",
-            ["Fast startup & low memory", "Shared PrepPulse account", "Compact rounded study view", "On-demand screenshot hints"]);
-        SetupCard(_cardInterview, "interview", "I", "Interview Coach", "Resume-grounded mock coach",
-            ["Mock rounds from your resume", "12 languages + STAR feedback", "5 STT providers (incl. free)", "Standalone, on-demand launch"]);
-
-        cards.Controls.Add(_cardCompanion, 0, 0);
-        cards.Controls.Add(_cardLite, 1, 0);
-        cards.Controls.Add(_cardInterview, 2, 0);
-
-        var goBtn = new Button
-        {
-            Text = "Continue with Download",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 4, 0, 6),
-            BackColor = Accent,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI Semibold", 11f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        goBtn.FlatAppearance.BorderSize = 0;
-        goBtn.MouseEnter += (_, _) => goBtn.BackColor = AccentHover;
-        goBtn.MouseLeave += (_, _) => goBtn.BackColor = Accent;
-        goBtn.Click += async (_, _) => await StartInstallAsync();
-
-        var foot = new Label
-        {
-            Text = $"Manifest: {_manifestUrl}",
-            ForeColor = TextMid,
-            Font = new Font("Consolas", 8f),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-
-        grid.Controls.Add(heading, 0, 0);
-        grid.Controls.Add(sub, 0, 1);
-        grid.Controls.Add(cards, 0, 2);
-        grid.Controls.Add(goBtn, 0, 3);
-        grid.Controls.Add(foot, 0, 4);
-        _selectorView.Controls.Add(grid);
-    }
-
-    private void SetupCard(Panel card, string key, string badge, string title, string subtitle, string[] feats)
-    {
-        card.Cursor = Cursors.Hand;
-        card.Click += (_, _) =>
-        {
-            _selectedVariant = key;
-            _cardCompanion.Invalidate();
-            _cardLite.Invalidate();
-            _cardInterview.Invalidate();
-        };
-        card.Paint += (_, e) =>
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            bool sel = _selectedVariant == key;
-            var rect = new Rectangle(1, 1, card.Width - 3, card.Height - 3);
-            using var path = RoundedRect(rect, 12);
-            using var fill = new SolidBrush(sel ? BgCardSel : BgCard);
-            using var pen = new Pen(sel ? Accent : BorderDim, sel ? 2f : 1f);
-            g.FillPath(fill, path);
-            g.DrawPath(pen, path);
-
-            using var bBrush = new SolidBrush(sel ? Accent : BorderDim);
-            g.FillEllipse(bBrush, 22, 22, 34, 34);
-            using var bFont = new Font("Segoe UI", 11.5f, FontStyle.Bold);
-            var bSz = g.MeasureString(badge, bFont);
-            g.DrawString(badge, bFont, Brushes.White, 22 + (34 - bSz.Width) / 2, 22 + (34 - bSz.Height) / 2);
-
-            using var tFont = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold);
-            using var sFont = new Font("Segoe UI", 7.8f);
-            using var fFont = new Font("Segoe UI", 8.2f);
-            g.DrawString(title, tFont, new SolidBrush(TextHi), new RectangleF(64, 18, card.Width - 76, 26));
-            g.DrawString(subtitle, sFont, new SolidBrush(TextMid), new RectangleF(64, 46, card.Width - 76, 30));
-
-            int fy = 88;
-            foreach (var f in feats)
-            {
-                g.DrawString("✓  " + f, fFont, new SolidBrush(sel ? TextHi : TextMid), new RectangleF(20, fy, card.Width - 36, 34));
-                fy += 38;
-            }
-        };
-    }
-
-    private void BuildProgressView()
-    {
+        var view = new Panel { Dock = DockStyle.Fill, BackColor = BgOuter, Padding = new Padding(28, 16, 28, 18) };
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, BackColor = BgOuter };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 14));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
 
         _stepper.Paint += (_, e) =>
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             int count = _steps.Length;
-            int margin = 52;
+            int margin = 46;
             int span = Math.Max(100, _stepper.Width - margin * 2);
             for (int i = 0; i < count; i++)
             {
@@ -262,34 +139,34 @@ public sealed class SetupForm : Form
                 {
                     int nx = margin + (span * (i + 1)) / (count - 1);
                     using var linePen = new Pen(i < _currentStep ? OkGreen : BorderDim, 2f);
-                    g.DrawLine(linePen, cx + 14, 18, nx - 14, 18);
+                    g.DrawLine(linePen, cx + 13, 18, nx - 13, 18);
                 }
                 Color c = i < _currentStep ? OkGreen : i == _currentStep ? Accent : BorderDim;
                 using var fill = new SolidBrush(c);
-                g.FillEllipse(fill, cx - 12, 6, 24, 24);
+                g.FillEllipse(fill, cx - 11, 7, 22, 22);
                 using var lblFont = new Font("Segoe UI", 8.5f, i == _currentStep ? FontStyle.Bold : FontStyle.Regular);
                 var sz = g.MeasureString(_steps[i], lblFont);
-                g.DrawString(_steps[i], lblFont, new SolidBrush(i <= _currentStep ? TextHi : TextMid), cx - sz.Width / 2, 36);
+                g.DrawString(_steps[i], lblFont, new SolidBrush(i <= _currentStep ? TextHi : TextMid), cx - sz.Width / 2, 34);
             }
         };
 
-        var titleRow = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2, Margin = new Padding(0, 6, 0, 0) };
+        var titleRow = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2, Margin = new Padding(0, 4, 0, 0) };
         titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 80));
         titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        _statusLabel.Text = "Starting setup...";
-        _statusLabel.Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Bold);
+        _statusLabel.Text = $"Installing {_displayName}...";
+        _statusLabel.Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold);
         _statusLabel.ForeColor = TextHi;
         _pctLabel.Text = "0%";
-        _pctLabel.Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Bold);
+        _pctLabel.Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold);
         _pctLabel.ForeColor = Accent;
         titleRow.Controls.Add(_statusLabel, 0, 0);
         titleRow.Controls.Add(_pctLabel, 1, 0);
 
-        _subLabel.Text = "Connecting to manifest server...";
+        _subLabel.Text = "Connecting to local release manifest...";
         _subLabel.ForeColor = TextMid;
         _subLabel.Font = new Font("Segoe UI", 8.5f);
 
-        _progTrack.Margin = new Padding(0, 2, 0, 4);
+        _progTrack.Margin = new Padding(0, 2, 0, 2);
         _progTrack.Controls.Add(_progFill);
 
         _logBox.Dock = DockStyle.Fill;
@@ -300,12 +177,12 @@ public sealed class SetupForm : Form
         _logBox.BackColor = BgCard;
         _logBox.ForeColor = TextHi;
         _logBox.BorderStyle = BorderStyle.FixedSingle;
-        _logBox.Font = new Font("Consolas", 8.75f);
+        _logBox.Font = new Font("Consolas", 8.5f);
 
         var footRow = new Panel { Dock = DockStyle.Fill };
         _closeBtn.Text = "Close";
         _closeBtn.Enabled = false;
-        _closeBtn.Width = 140;
+        _closeBtn.Width = 128;
         _closeBtn.Dock = DockStyle.Right;
         _closeBtn.BackColor = BgCard;
         _closeBtn.ForeColor = TextHi;
@@ -319,7 +196,8 @@ public sealed class SetupForm : Form
         grid.Controls.Add(_progTrack, 0, 3);
         grid.Controls.Add(_logBox, 0, 4);
         grid.Controls.Add(footRow, 0, 5);
-        _progressView.Controls.Add(grid);
+        view.Controls.Add(grid);
+        return view;
     }
 
     private static bool IsAllowedUrl(string url)
@@ -341,28 +219,13 @@ public sealed class SetupForm : Form
 
     private void Log(string msg) => _logBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {msg}{Environment.NewLine}");
 
-    private static GraphicsPath RoundedRect(Rectangle r, int rad)
-    {
-        var p = new GraphicsPath();
-        int d = rad * 2;
-        p.AddArc(r.X, r.Y, d, d, 180, 90);
-        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        p.CloseFigure();
-        return p;
-    }
-
     private async Task StartInstallAsync()
     {
-        _selectorView.Visible = false;
-        _progressView.Visible = true;
-        _progressView.BringToFront();
-
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
             SetProgress(1, 20, "Fetching release manifest...", _manifestUrl);
+            Log($"Edition: {_variant} ({_displayName})");
             Log($"GET {_manifestUrl}");
 
             if (!IsAllowedUrl(_manifestUrl))
@@ -370,11 +233,11 @@ public sealed class SetupForm : Form
 
             var json = await http.GetStringAsync(_manifestUrl);
             using var doc = JsonDocument.Parse(json);
-            var node = doc.RootElement.GetProperty("variants").GetProperty(_selectedVariant);
+            var node = doc.RootElement.GetProperty("variants").GetProperty(_variant);
 
-            var displayName = node.GetProperty("displayName").GetString() ?? "PrepPulse";
-            var folderName = node.GetProperty("folderName").GetString() ?? Uninstaller.GetFolderName(_selectedVariant);
-            var exeName = node.GetProperty("exeName").GetString() ?? "main.py";
+            var displayName = node.GetProperty("displayName").GetString() ?? _displayName;
+            var folderName = node.GetProperty("folderName").GetString() ?? Uninstaller.GetFolderName(_variant);
+            var exeName = node.GetProperty("exeName").GetString() ?? (_variant == "interview" ? "interview_app.py" : "main.py");
             var downloadUrl = node.GetProperty("downloadUrl").GetString() ?? "";
             var expectedHash = (node.GetProperty("sha256").GetString() ?? "").Trim().ToLowerInvariant();
 
@@ -410,12 +273,9 @@ public sealed class SetupForm : Form
             }
 
             var targetPath = Path.Combine(installDir, exeName);
-            var modeArg = _selectedVariant == "interview" ? "--mode interview" : "--mode study";
-
-            // Write clean install.json metadata (matching structured per-edition manifest)
             var installMeta = new
             {
-                edition = _selectedVariant,
+                edition = _variant,
                 displayName,
                 version = "1.0.0",
                 exeName,
@@ -423,21 +283,16 @@ public sealed class SetupForm : Form
                 installedAtUtc = DateTime.UtcNow.ToString("O"),
                 sha256 = actualHash,
                 manifestUrl = _manifestUrl,
-                security = "Standard user install · SHA-256 verified · DPAPI local keys · Windows Security untouched"
+                security = "Direct single-edition user install · SHA-256 verified · DPAPI local keys · Windows Security untouched"
             };
             await File.WriteAllTextAsync(
                 Path.Combine(installDir, "install.json"),
                 JsonSerializer.Serialize(installMeta, new JsonSerializerOptions { WriteIndented = true }));
             Log("Wrote install.json metadata.");
 
-            Log(Uninstaller.IsWebView2Installed()
-                ? "WebView2 Runtime detected (optional; desktop uses native Python UI)."
-                : "WebView2 Runtime not installed (not required for PrepPulse desktop).");
-
-            // Create clean desktop shortcut via standard WScript.Shell COM (no hidden VBS / no elevation)
             var shortcutTarget = targetPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase) ? "pythonw.exe" : targetPath;
-            var shortcutArgs = targetPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase) ? $"\"{targetPath}\" {modeArg}" : modeArg;
-            Uninstaller.CreateDesktopShortcut(displayName, shortcutTarget, shortcutArgs, installDir, $"{displayName} — Study & Mock Interview Companion");
+            var shortcutArgs = targetPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase) ? $"\"{targetPath}\"" : "";
+            Uninstaller.CreateDesktopShortcut(displayName, shortcutTarget, shortcutArgs, installDir, displayName);
             Log($"Created desktop shortcut: {displayName}.lnk");
 
             var selfPath = Process.GetCurrentProcess().MainModule?.FileName;
@@ -445,32 +300,34 @@ public sealed class SetupForm : Form
             {
                 var uninstCopy = Path.Combine(installDir, "PrepPulse-Uninstall.exe");
                 File.Copy(selfPath, uninstCopy, overwrite: true);
-                Uninstaller.RegisterArpEntry(_selectedVariant, installDir, targetPath, uninstCopy);
+                Uninstaller.RegisterArpEntry(_variant, installDir, targetPath, uninstCopy);
                 Log("Registered HKCU Add/Remove Programs entry.");
             }
 
-            SetProgress(4, 92, "Launching application...", displayName);
+            SetProgress(4, 92, $"Launching {displayName}...", targetPath);
             if (targetPath.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo("pythonw.exe", $"\"{targetPath}\" {modeArg}") { WorkingDirectory = installDir, UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo("pythonw.exe", $"\"{targetPath}\"") { WorkingDirectory = installDir, UseShellExecute = true });
                 }
                 catch
                 {
-                    Process.Start(new ProcessStartInfo("python.exe", $"\"{targetPath}\" {modeArg}") { WorkingDirectory = installDir, UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo("python.exe", $"\"{targetPath}\"") { WorkingDirectory = installDir, UseShellExecute = true });
                 }
             }
             else
             {
-                Process.Start(new ProcessStartInfo(targetPath, modeArg) { WorkingDirectory = installDir, UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(targetPath) { WorkingDirectory = installDir, UseShellExecute = true });
             }
 
             SetProgress(5, 100, "All Set!", $"{displayName} is installed, verified, and running.");
             _statusLabel.ForeColor = OkGreen;
             _pctLabel.ForeColor = OkGreen;
             _progFill.BackColor = OkGreen;
-            Log("Setup complete!");
+            Log("Setup complete! Closing installer...");
+            await Task.Delay(900);
+            Close();
         }
         catch (Exception ex)
         {
