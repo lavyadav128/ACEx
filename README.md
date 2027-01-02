@@ -57,3 +57,17 @@ cd C:\Users\yadav\OneDrive\Desktop\preppulse\installer
 & "C:\Program Files\dotnet\dotnet.exe" run
 ```
 *(Or reopen PowerShell and run `dotnet run` / `dotnet publish -c Release -r win-x64 --self-contained false`.)*
+
+
+## 5. Update downloadable desktop packages
+
+After editing the desktop application, run this from the project root:
+
+```powershell
+python update-all-downloads.py
+```
+
+This rebuilds `web/public/downloads/preppulse-desktop.zip` from all shared `.py` modules in `desktop/` plus the requirements file, verifies the packaged contents, and updates the companion
+SHA-256 value and publication timestamp in `web/public/downloads/release.json`.
+It also rebuilds the separate interview download using its existing source files;
+`desktop/interview_app.py` is not modified by the modularization.

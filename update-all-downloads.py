@@ -15,11 +15,15 @@ MANIFEST = DOWNLOADS / "release.json"
 BUNDLES = {
     "companion": {
         "zip": DOWNLOADS / "preppulse-desktop.zip",
+        # Include every shared desktop Python module automatically so new
+        # feature files are published without editing this list again.
+        # The two interview-only modules remain in the separate interview ZIP.
         "files": [
-            "main.py",
-            "providers.py",
-            "storage.py",
-            "ui_assets.py",
+            *[
+                path.name
+                for path in sorted(DESKTOP.glob("*.py"))
+                if path.name not in {"interview_app.py", "audio_stt.py"}
+            ],
             "requirements.txt",
         ],
     },

@@ -1,16 +1,16 @@
 {
   "version": "1.0.0",
-  "publishedAt": "2026-12-31T04:36:17.952699Z",
+  "publishedAt": "2027-01-01T14:41:24.496251+00:00",
   "variants": {
     "companion": {
-      "sha256": "16222533c43bbda2795ff48da2524721994c7d2801aec0615db4d68fe1365f38",
+      "sha256": "7a04fef0ce25b19360f6a66b0297597ee243fbce88f39a43b81b036c631e0161",
       "displayName": "PrepPulse Study Companion",
       "folderName": "PrepPulseCompanion",
       "downloadUrl": "http://localhost:3000/downloads/preppulse-desktop.zip",
       "exeName": "main.py"
     },
     "interview": {
-      "sha256": "50e90929105a0cee7d88adb7e70351d6bff379c17c19ed13382d80658c33f9f9",
+      "sha256": "ab131c16caead9c250fbe2757a80e932054297d859e442dab57385a50d8fe830",
       "displayName": "PrepPulse Interview Coach",
       "folderName": "PrepPulseInterview",
       "downloadUrl": "http://localhost:3000/downloads/preppulse-interview.zip",
